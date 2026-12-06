@@ -24,7 +24,7 @@ function player(cue: Cue): AudioPlayer | null {
   }
 }
 
-export async function playCue(cue: Cue): Promise<void> {
+export async function playCue(cue: Cue, options?: { sound?: boolean }): Promise<void> {
   try {
     if (cue === 'saved') await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     else if (cue === 'cancel') await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -32,6 +32,7 @@ export async function playCue(cue: Cue): Promise<void> {
   } catch {
     // Haptics are absent on the web and on some desktops.
   }
+  if (options?.sound === false) return;
   try {
     const current = player(cue);
     if (!current) return;

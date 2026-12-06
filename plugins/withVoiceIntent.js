@@ -6,7 +6,7 @@ const SWIFT = `import AppIntents
 import UIKit
 
 struct SpracheingabeIntent: AppIntent {
-  static var title: LocalizedStringResource = "FamCare Voice"
+  static var title: LocalizedStringResource = "FamCare Sprachbefehl"
   static var description = IntentDescription("Öffnet die Spracheingabe, hört zu und liest den Eintrag vor.")
   static var openAppWhenRun: Bool = true
 
@@ -24,11 +24,11 @@ struct KindkrankShortcuts: AppShortcutsProvider {
     AppShortcut(
       intent: SpracheingabeIntent(),
       phrases: [
-        "FamCare Voice in \\(.applicationName)",
-        "Öffne FamCare Voice in \\(.applicationName)",
+        "FamCare Sprachbefehl in \\(.applicationName)",
+        "Öffne FamCare Sprachbefehl in \\(.applicationName)",
         "Spracheingabe in \\(.applicationName)"
       ],
-      shortTitle: "FamCare Voice",
+      shortTitle: "FamCare Sprachbefehl",
       systemImageName: "mic.fill"
     )
   }

@@ -155,6 +155,8 @@ export function VoiceScreen({
   const [heard, setHeard] = useState(preview === 'unknown' ? 'hm irgendwas' : '');
   const [savedLine, setSavedLine] = useState(preview === 'saved' ? 'Eingetragen: 15.11.2026, 21:42 Uhr, 38,5 °C' : '');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [micFault, setMicFault] = useState<string | null>(null);
+  const [micDebug, setMicDebug] = useState<string | null>(null);
   const pulse = useRef(new Animated.Value(0)).current;
   const returnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [spoken, setSpoken] = useState(preview === 'confirm' ? 'Anna, 38,5 Grad rektal, 1:52 Uhr. Speichern?' : '');
@@ -172,7 +174,6 @@ export function VoiceScreen({
   const dataRef = useRef(data);
   const undoRef = useRef<UndoBag | null>(null);
   const sourceRef = useRef('');
-  const misses = useRef(0);
   const saving = useRef(false);
   const blockedRef = useRef<Block>(null);
   const timers = useRef<ReturnType<typeof setInterval>[]>([]);
@@ -197,6 +198,8 @@ export function VoiceScreen({
     setSpoken('');
     setError(null);
     setHeard('');
+    setMicFault(null);
+    setMicDebug(null);
   }
 
   function armReturn(ms: number, next: () => void) {
@@ -231,6 +234,9 @@ export function VoiceScreen({
     const fromSaved = phaseRef.current === 'saved';
     const token = ++generation.current;
     session.current?.stop();
+    stopSpeaking();
+    setMicFault(null);
+    setMicDebug(null);
     if (!keepPhase && !fromSaved) {
       wipe();
       setBlocked(null);
@@ -250,14 +256,13 @@ export function VoiceScreen({
           setPartial(heard);
           void onHeard(heard);
         },
-        onError: (message, code) => {
+        onError: (message, code, debug) => {
           if (generation.current !== token) return;
-          void onListenError(message, code);
+          void onListenError(message, code, debug);
         },
         onEnd: () => {
           if (generation.current !== token) return;
           setListening(false);
-          if (phaseRef.current === 'clarify') void beginListen(true);
         },
       },
       { hints: hints() },
@@ -283,45 +288,19 @@ export function VoiceScreen({
       phaseRef.current = 'listening';
       setPhase('listening');
     }
-    if (!keepPhase) void playCue('heard');
+    if (!keepPhase) void playCue('heard', { sound: false });
   }
 
-  async function onListenError(message: string, code?: string) {
-    const quiet = code === 'no-speech' || code === 'speech-timeout';
+  function onListenError(message: string, _code?: string, debug?: string) {
     const current = phaseRef.current;
     stopMic();
-    if (current === 'confirm' || current === 'clarify') {
-      if (quiet) void beginListen(true);
-      return;
-    }
-    if (code === 'not-allowed' || code === 'service-not-allowed') {
-      setNotice(message);
-      if (current === 'saved') {
-        phaseRef.current = 'saved';
-        setPhase('saved');
-        return;
-      }
-      phaseRef.current = 'typing';
-      setPhase('typing');
-      return;
-    }
+    setMicDebug(debug ?? _code ?? null);
     if (current === 'saved') return;
-    if (quiet) {
-      misses.current += 1;
-      if (misses.current < 2) {
-        await speakGerman('Ich höre noch.');
-        if (phaseRef.current === 'listening' || phaseRef.current === 'saved') void beginListen();
-        return;
-      }
-      phaseRef.current = 'typing';
-      setPhase('typing');
-      setNotice('Ich habe nichts gehört. Du kannst den Satz unten eintippen.');
-      await speakGerman('Ich habe nichts gehört. Du kannst den Satz auch eintippen.');
-      return;
+    setMicFault(message);
+    if (current !== 'confirm' && current !== 'clarify') {
+      phaseRef.current = 'listening';
+      setPhase('listening');
     }
-    setNotice(message);
-    phaseRef.current = 'typing';
-    setPhase('typing');
   }
 
   function buildContext(): ParseContext | null {
@@ -527,7 +506,6 @@ export function VoiceScreen({
 
   async function onHeard(heard: string) {
     stopMic();
-    misses.current = 0;
     const command = matchVoiceCommand(heard);
     const currentPhase = phaseRef.current;
     if (command === 'stop') {
@@ -941,7 +919,15 @@ export function VoiceScreen({
               <MicIcon color={theme.accent} size={64} />
             </View>
           </View>
-          <Text accessibilityLiveRegion="polite" style={{ color: theme.text, fontSize: 28, fontWeight: '800' }}>Ich höre zu …</Text>
+          {micFault ? (
+            <>
+              <Text accessibilityLiveRegion="polite" style={{ color: theme.text, fontSize: 22, fontWeight: '800', textAlign: 'center' }}>{micFault}</Text>
+              {micDebug ? <Text style={{ color: theme.muted, fontSize: 12, textAlign: 'center' }}>{micDebug}</Text> : null}
+              <Button label="Nochmal zuhören" onPress={() => void beginListen()} />
+            </>
+          ) : (
+            <Text accessibilityLiveRegion="polite" style={{ color: theme.text, fontSize: 28, fontWeight: '800' }}>Ich höre zu …</Text>
+          )}
           <Text style={{ color: theme.muted, fontSize: 18, minHeight: 26, textAlign: 'center' }}>{partial}</Text>
           {activeName ? <Text style={{ color: theme.muted, fontSize: 13 }}>für {activeName}</Text> : null}
         </View>
@@ -976,6 +962,7 @@ export function VoiceScreen({
               <Button label="Speichern" onPress={() => void commit(true)} />
               <Button label="Verwerfen" variant="secondary" onPress={() => void discard()} />
               <Muted>Sag ja, trotzdem oder nein.</Muted>
+              {micFault ? <Muted>{micFault}{micDebug ? ` (${micDebug})` : ''}</Muted> : null}
             </>
           )}
         </View>

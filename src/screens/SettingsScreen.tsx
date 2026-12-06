@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { PersonFace } from '../components/PersonFace';
@@ -26,6 +26,8 @@ import { acceptFamilyInvite, buildInviteMessage, isSupabaseConfigured, makeInvit
 import { removeChild, saveChild, saveSettings } from '../data/mutations';
 import { deleteExampleData } from '../data/seed';
 import { shareAllData } from '../export/shareCsv';
+import { formatSpeechLog, speechLog } from '../speech/diagnostics';
+import { readSpeechDiagnostics } from '../speech/recognition';
 import { useStore } from '../state/store';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -34,6 +36,56 @@ function statusLabel(person: Person): string {
   if (person.joinStatus === 'eingeladen') return 'eingeladen';
   if (person.joinStatus === 'beigetreten') return 'beigetreten';
   return 'ohne App';
+}
+
+function SpeechDiagnose() {
+  const theme = useTheme();
+  const [lines, setLines] = useState('Wird gelesen …');
+  const [installNote, setInstallNote] = useState<string | null>(null);
+
+  async function refresh() {
+    const snapshot = await readSpeechDiagnostics();
+    const report = [
+      `Dienste: ${snapshot.services.join(', ') || 'keine'}`,
+      `Standard: ${snapshot.defaultService || '—'}`,
+      `Gewählt: ${snapshot.chosen || '—'}`,
+      `Mikrofon: ${snapshot.permission}`,
+      `Verfügbar: ${snapshot.available ? 'ja' : 'nein'}`,
+      formatSpeechLog(speechLog()),
+    ].join('\n');
+    setLines(report);
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  async function install() {
+    if (Platform.OS !== 'android') {
+      setInstallNote('Die Installation gibt es nur in der Android-APK.');
+      return;
+    }
+    try {
+      await Linking.openURL('kindkrankinstall://sprachbefehl');
+      setInstallNote('Android fragt nach der Installation. Danach: Hey Google, öffne FamCare Sprachbefehl.');
+    } catch {
+      setInstallNote('Das geht erst in der installierten APK, nicht in Expo Go.');
+    }
+  }
+
+  return (
+    <Card>
+      <Body>Sprach-Diagnose</Body>
+      <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>{lines}</Text>
+      <Button compact label="Diagnose aktualisieren" variant="secondary" onPress={() => void refresh()} />
+      <Body>FamCare Sprachbefehl</Body>
+      <Muted>
+        Hey Google öffnet nur den Namen einer eigenen App. FamCare Sprachbefehl startet ausschließlich die Spracheingabe. Familien-Gesundheit selbst schaltet das Mikrofon nicht ein.
+      </Muted>
+      <Button label="FamCare Sprachbefehl installieren" onPress={() => void install()} />
+      {installNote ? <Muted>{installNote}</Muted> : null}
+    </Card>
+  );
 }
 
 export function SettingsScreen() {
@@ -64,6 +116,7 @@ export function SettingsScreen() {
       {snapshot.children.some((child) => child.isExample) ? (
         <Button label="Beispieldaten löschen" variant="danger" onPress={() => update(deleteExampleData)} />
       ) : null}
+      <SpeechDiagnose />
       <Muted>{MEDICAL_DISCLAIMER}</Muted>
       <Muted>Familien-Gesundheit {Constants.expoConfig?.version ?? '1.0.0'}</Muted>
     </View>

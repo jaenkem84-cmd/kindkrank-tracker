@@ -42,7 +42,8 @@
       ],
       "expo-audio",
       "./plugins/withVoiceShortcut",
-      "./plugins/withVoiceIntent"
+      "./plugins/withVoiceIntent",
+      "./plugins/withSprachbefehl"
     ]
   }
 }
